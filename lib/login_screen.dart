@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'register_user.dart';
 
 void main(){
   runApp(const LoginScreen());
@@ -44,15 +45,15 @@ class LoginScreen extends StatelessWidget{
 
             Center(
               child: Transform.translate(
-                offset: Offset(0, 40),
+                offset: Offset(20, 110),
                   child: Opacity(
                     opacity: 0.5,
                     child: Image(
                       image: AssetImage(
                         'lib/images_app/study_cat.jpg'
                       ),
-                      width: 400,
-                      height: 400,
+                      width: 270,
+                      height: 270,
                     )
                   ),
               )
@@ -182,23 +183,22 @@ class _MyLoginScreen extends State<MyLoginScreen>{
         ),
 
         Positioned(
-          bottom: 105,
+          bottom: 110,
           left: 0,
           right: 0,
-          child: TextButton(
-            onPressed: registerUser,
-            style: TextButton.styleFrom(
-              foregroundColor: Colors.cyan,
-              padding: const EdgeInsets.all(16.0),
-              textStyle: const TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.bold,
+          child: Center(
+            child: GestureDetector(
+              onTap: registerUser,
+              child: const Text(
+                'New User?',
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.cyan,
+                ),
               ),
             ),
-            child: const Text(
-              'New User?'
-            )
-          )
+          ),
         )
       ]
     );
