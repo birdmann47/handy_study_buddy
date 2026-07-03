@@ -59,6 +59,19 @@ class LoginScreen extends StatelessWidget{
               )
             ),
 
+            Center(
+              child: Transform.translate(
+                offset: Offset(0, -385),
+                child: Image(
+                  image: AssetImage(
+                    'lib/images_app/study_simple.png'
+                  ),
+                  width: 200,
+                  height: 200,
+                )
+              )
+            ),
+
             MyLoginScreen(),
 
             Positioned(
@@ -68,7 +81,7 @@ class LoginScreen extends StatelessWidget{
                 'Art by TeaBag114',
                 style: TextStyle(
                   fontSize: 12,
-                  color: Colors.black,
+                  color: Colors.blueGrey[600],
                   fontFamily: 'Oswald'
                 )
               )
@@ -82,6 +95,7 @@ class LoginScreen extends StatelessWidget{
 }
 
 class MyLoginScreen extends StatefulWidget{
+
   const MyLoginScreen({super.key});
 
   @override
@@ -90,12 +104,43 @@ class MyLoginScreen extends StatefulWidget{
 
 class _MyLoginScreen extends State<MyLoginScreen>{
 
-  void loginUser(){
+  final TextEditingController usernameController = TextEditingController();
+  final TextEditingController passwordController = TextEditingController();
 
+  //stores text into controllers
+  void loginUser(){
+    final username = usernameController.text;
+    final password = passwordController.text;
   }
 
-  void registerUser(){
+  //add firebase functionality here
 
+  //redirects to register user screen, return back to login after if registration is successful with snack bar
+  void registerUser() async {
+    final registrationSuccessful = await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => const RegisterScreen(),
+      ),
+    );
+
+    if (!mounted) return;
+
+    if (registrationSuccessful == true) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Registration successful!'),
+        ),
+      );
+    }
+  }
+
+  //override dispose button to clean text controllers/buffer
+  @override
+  void dispose() {
+    usernameController.dispose();
+    passwordController.dispose();
+    super.dispose();
   }
 
   @override
@@ -110,7 +155,9 @@ class _MyLoginScreen extends State<MyLoginScreen>{
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
 
+                //username text field
                 TextField(
+                  controller: usernameController,
                   obscureText: false,
                   decoration: InputDecoration(
                     filled: true,
@@ -132,7 +179,9 @@ class _MyLoginScreen extends State<MyLoginScreen>{
 
                 const SizedBox(height: 20),
 
+                //password text field
                 TextField(
+                  controller: passwordController,
                   obscureText: true,
                   decoration: InputDecoration(
                     filled: true,
@@ -156,6 +205,7 @@ class _MyLoginScreen extends State<MyLoginScreen>{
           ),
         ),
 
+        //login button here
         Positioned(
           bottom: 150,
           left: 20,
@@ -182,6 +232,7 @@ class _MyLoginScreen extends State<MyLoginScreen>{
           ),
         ),
 
+        //register button here
         Positioned(
           bottom: 110,
           left: 0,
