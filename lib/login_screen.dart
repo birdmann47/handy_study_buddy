@@ -133,12 +133,6 @@ class _MyLoginScreen extends State<MyLoginScreen> {
 
       showMessage('Login successful!');
 
-      // Put your next screen here when you have one.
-      // Example:
-      // Navigator.pushReplacement(
-      //   context,
-      //   MaterialPageRoute(builder: (context) => const HomeScreen()),
-      // );
     Navigator.pushReplacement(
         context,
         MaterialPageRoute(builder: (context) => const DashboardHome()),
@@ -213,26 +207,12 @@ class _MyLoginScreen extends State<MyLoginScreen> {
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                //username text field
+
+                //email text field
                 TextField(
                   controller: emailController,
                   obscureText: false,
-                  decoration: InputDecoration(
-                    filled: true,
-                    fillColor: Colors.white,
-                    labelText: 'Email',
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(20),
-                      borderSide: BorderSide(color: Colors.black26),
-                    ),
-                    focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(20),
-                      borderSide: BorderSide(color: Colors.black, width: 2),
-                    ),
-                  ),
+                  decoration: textFieldDecoration("Email"),
                 ),
 
                 const SizedBox(height: 20),
@@ -241,22 +221,7 @@ class _MyLoginScreen extends State<MyLoginScreen> {
                 TextField(
                   controller: passwordController,
                   obscureText: true,
-                  decoration: InputDecoration(
-                    filled: true,
-                    fillColor: Colors.white,
-                    labelText: 'Password',
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(20),
-                      borderSide: BorderSide(color: Colors.black26),
-                    ),
-                    focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(20),
-                      borderSide: BorderSide(color: Colors.black, width: 2),
-                    ),
-                  ),
+                  decoration: textFieldDecoration("Password"),
                 ),
               ],
             ),

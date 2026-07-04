@@ -1,3 +1,4 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
@@ -13,7 +14,7 @@ class DashboardHome extends StatelessWidget {
 enum TaskPriority { low, medium, high }
 
 class StudyTask {
-  StudyTask({
+  const StudyTask({
     required this.id,
     required this.title,
     required this.category,
@@ -27,9 +28,49 @@ class StudyTask {
   final String category;
   final DateTime dueDate;
   final TaskPriority priority;
-  bool isCompleted;
-}
+  final bool isCompleted;
 
+  factory StudyTask.fromFirestore(
+      DocumentSnapshot<Map<String, dynamic>> document,
+      ) {
+    final Map<String, dynamic> data = document.data() ?? {};
+    final Object? dueDateValue = data['dueDate'];
+    final Object? priorityValue = data['priority'];
+
+    final DateTime dueDate = switch (dueDateValue) {
+      Timestamp timestamp => timestamp.toDate(),
+      String dateString => DateTime.tryParse(dateString) ?? DateTime.now(),
+      _ => DateTime.now(),
+    };
+
+    final TaskPriority priority = TaskPriority.values.firstWhere(
+          (value) => value.name == priorityValue,
+      orElse: () => TaskPriority.medium,
+    );
+
+    return StudyTask(
+      id: document.id,
+      title: data['title'] as String? ?? 'Untitled task',
+      category: data['category'] as String? ?? 'General',
+      dueDate: dueDate,
+      priority: priority,
+      isCompleted: data['isCompleted'] as bool? ?? false,
+    );
+  }
+
+  Map<String, Object?> toFirestore({required String ownerId}) {
+    return <String, Object?>{
+      'title': title,
+      'category': category,
+      'dueDate': Timestamp.fromDate(dueDate),
+      'priority': priority.name,
+      'isCompleted': isCompleted,
+      'ownerId': ownerId,
+      'createdAt': FieldValue.serverTimestamp(),
+      'updatedAt': FieldValue.serverTimestamp(),
+    };
+  }
+}
 class MyDashboardHome extends StatefulWidget {
   const MyDashboardHome({super.key});
 
@@ -41,9 +82,63 @@ class _MyDashboardHomeState extends State<MyDashboardHome> {
   static const Color backgroundColor = Color(0xFFF8F8F8);
   static const Color brandBlue = Color(0xFF1747B7);
   static const Color accentBlue = Color(0xFF3978F6);
+
   int _selectedIndex = 0;
 
-  final List<StudyTask> _tasks = [];
+  User? get _currentUser => FirebaseAuth.instance.currentUser;
+
+  DocumentReference<Map<String, dynamic>> _userDocument(User user) {
+    return FirebaseFirestore.instance.collection('users').doc(user.uid);
+  }
+
+  CollectionReference<Map<String, dynamic>> _tasksCollection(User user) {
+    return _userDocument(user).collection('tasks');
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _saveUserProfile();
+  }
+
+  Future<void> _saveUserProfile() async {
+    final User? user = _currentUser;
+    if (user == null) return;
+
+    try {
+      final DocumentReference<Map<String, dynamic>> userDocument =
+      _userDocument(user);
+      final DocumentSnapshot<Map<String, dynamic>> snapshot =
+      await userDocument.get();
+
+      final Map<String, Object?> profileData = <String, Object?>{
+        'uid': user.uid,
+        'email': user.email,
+        'displayName': _userDisplayName(user),
+        'lastLoginAt': FieldValue.serverTimestamp(),
+      };
+
+      if (!snapshot.exists) {
+        profileData['createdAt'] = FieldValue.serverTimestamp();
+      }
+
+      await userDocument.set(profileData, SetOptions(merge: true));
+    } on FirebaseException catch (error) {
+      if (!mounted) return;
+      _showMessage(error.message ?? 'Unable to save the user profile.');
+    }
+  }
+
+  Stream<List<StudyTask>> _tasksStream(User user) {
+    return _tasksCollection(user).snapshots().map((snapshot) {
+      final List<StudyTask> tasks = snapshot.docs
+          .map(StudyTask.fromFirestore)
+          .toList();
+
+      tasks.sort((first, second) => first.dueDate.compareTo(second.dueDate));
+      return tasks;
+    });
+  }
 
   void _changePage(int index) {
     setState(() {
@@ -51,58 +146,71 @@ class _MyDashboardHomeState extends State<MyDashboardHome> {
     });
   }
 
-  void _toggleTask(String taskId) {
-    setState(() {
-      final StudyTask task = _tasks.firstWhere((task) => task.id == taskId);
-      task.isCompleted = !task.isCompleted;
-    });
+  Future<void> _toggleTask(StudyTask task) async {
+    final User? user = _currentUser;
+    if (user == null) return;
+
+    try {
+      await _tasksCollection(user).doc(task.id).update(<String, Object?>{
+        'isCompleted': !task.isCompleted,
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+    } on FirebaseException catch (error) {
+      if (!mounted) return;
+      _showMessage(error.message ?? 'Unable to update the task.');
+    }
   }
 
-  void _deleteTask(String taskId) {
-    setState(() {
-      _tasks.removeWhere((task) => task.id == taskId);
-    });
+  Future<void> _deleteTask(String taskId) async {
+    final User? user = _currentUser;
+    if (user == null) return;
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Task deleted.')),
-    );
+    try {
+      await _tasksCollection(user).doc(taskId).delete();
+      if (!mounted) return;
+      _showMessage('Task deleted.');
+    } on FirebaseException catch (error) {
+      if (!mounted) return;
+      _showMessage(error.message ?? 'Unable to delete the task.');
+    }
   }
 
-  void _addTask(StudyTask newTask) {
-    setState(() {
-      _tasks.add(newTask);
-      _selectedIndex = 0;
-    });
+  Future<void> _addTask(StudyTask newTask) async {
+    final User? user = _currentUser;
+    if (user == null) {
+      throw StateError('You must be signed in to add a task.');
+    }
 
+    try {
+      await _tasksCollection(user).add(
+        newTask.toFirestore(ownerId: user.uid),
+      );
+
+      if (!mounted) return;
+      setState(() {
+        _selectedIndex = 0;
+      });
+      _showMessage('Task added successfully!');
+    } on FirebaseException catch (error) {
+      throw Exception(error.message ?? 'Unable to add the task.');
+    }
+  }
+
+  void _showMessage(String message) {
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Task added successfully!')),
+      SnackBar(content: Text(message)),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final List<Widget> pages = [
-      _DashboardPage(
-        tasks: _tasks,
-        onToggleTask: _toggleTask,
-        onViewAll: () => _changePage(1),
-        onAddTask: () => _changePage(2),
-      ),
-      _TasksPage(
-        tasks: _tasks,
-        onToggleTask: _toggleTask,
-        onDeleteTask: _deleteTask,
-      ),
-      _AddTaskPage(onTaskAdded: _addTask),
-      const _ProfilePage(),
-    ];
+    final User? user = _currentUser;
 
     return Scaffold(
       backgroundColor: backgroundColor,
       appBar: AppBar(
         automaticallyImplyLeading: false,
-        backgroundColor: Colors.white,
-        surfaceTintColor: Colors.white,
+        backgroundColor: backgroundColor,
         elevation: 0,
         centerTitle: true,
         title: Image.asset(
@@ -123,7 +231,42 @@ class _MyDashboardHomeState extends State<MyDashboardHome> {
           },
         ),
       ),
-      body: IndexedStack(index: _selectedIndex, children: pages),
+      body: user == null
+          ? const Center(
+        child: Text('Please sign in again to view your tasks.'),
+      )
+          : StreamBuilder<List<StudyTask>>(
+        stream: _tasksStream(user),
+        builder: (context, snapshot) {
+          if (snapshot.hasError) {
+            return _DatabaseErrorPage(error: snapshot.error);
+          }
+
+          if (snapshot.connectionState == ConnectionState.waiting &&
+              !snapshot.hasData) {
+            return const Center(child: CircularProgressIndicator());
+          }
+
+          final List<StudyTask> tasks = snapshot.data ?? <StudyTask>[];
+          final List<Widget> pages = <Widget>[
+            _DashboardPage(
+              tasks: tasks,
+              onToggleTask: _toggleTask,
+              onViewAll: () => _changePage(1),
+              onAddTask: () => _changePage(2),
+            ),
+            _TasksPage(
+              tasks: tasks,
+              onToggleTask: _toggleTask,
+              onDeleteTask: _deleteTask,
+            ),
+            _AddTaskPage(onTaskAdded: _addTask),
+            const _ProfilePage(),
+          ];
+
+          return IndexedStack(index: _selectedIndex, children: pages);
+        },
+      ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _selectedIndex,
         indicatorColor: accentBlue.withValues(alpha: 0.15),
@@ -156,6 +299,42 @@ class _MyDashboardHomeState extends State<MyDashboardHome> {
   }
 }
 
+class _DatabaseErrorPage extends StatelessWidget {
+  const _DatabaseErrorPage({required this.error});
+
+  final Object? error;
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(
+              Icons.cloud_off_rounded,
+              size: 54,
+              color: Colors.redAccent,
+            ),
+            const SizedBox(height: 12),
+            const Text(
+              'Unable to load tasks from Firestore.',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              error.toString(),
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: Colors.black54),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
 class _DashboardPage extends StatelessWidget {
   const _DashboardPage({
     required this.tasks,
@@ -165,7 +344,7 @@ class _DashboardPage extends StatelessWidget {
   });
 
   final List<StudyTask> tasks;
-  final void Function(String taskId) onToggleTask;
+  final void Function(StudyTask task) onToggleTask;
   final VoidCallback onViewAll;
   final VoidCallback onAddTask;
 
@@ -228,11 +407,6 @@ class _DashboardPage extends StatelessWidget {
                     ],
                   ),
                 ),
-                CircleAvatar(
-                  radius: 25,
-                  backgroundColor: accentBlue.withValues(alpha: 0.14),
-                  child: const Icon(Icons.person, color: brandBlue),
-                ),
               ],
             ),
             const SizedBox(height: 20),
@@ -267,7 +441,7 @@ class _DashboardPage extends StatelessWidget {
                         ),
                         SizedBox(height: 6),
                         Text(
-                          'Small progress every day adds up to big results.',
+                          'Small progress every day adds up!',
                           style: TextStyle(
                             color: Colors.black54,
                             height: 1.35,
@@ -367,7 +541,7 @@ class _DashboardPage extends StatelessWidget {
                   padding: const EdgeInsets.only(bottom: 10),
                   child: _TaskCard(
                     task: task,
-                    onToggle: () => onToggleTask(task.id),
+                    onToggle: () => onToggleTask(task),
                   ),
                 ),
               ),
@@ -671,7 +845,7 @@ class _TasksPage extends StatelessWidget {
   });
 
   final List<StudyTask> tasks;
-  final void Function(String taskId) onToggleTask;
+  final void Function(StudyTask task) onToggleTask;
   final void Function(String taskId) onDeleteTask;
 
   @override
@@ -715,7 +889,7 @@ class _TasksPage extends StatelessWidget {
                   final StudyTask task = sortedTasks[index];
                   return _TaskCard(
                     task: task,
-                    onToggle: () => onToggleTask(task.id),
+                    onToggle: () => onToggleTask(task),
                     onDelete: () => onDeleteTask(task.id),
                   );
                 },
@@ -731,7 +905,7 @@ class _TasksPage extends StatelessWidget {
 class _AddTaskPage extends StatefulWidget {
   const _AddTaskPage({required this.onTaskAdded});
 
-  final void Function(StudyTask task) onTaskAdded;
+  final Future<void> Function(StudyTask task) onTaskAdded;
 
   @override
   State<_AddTaskPage> createState() => _AddTaskPageState();
@@ -746,6 +920,7 @@ class _AddTaskPageState extends State<_AddTaskPage> {
 
   DateTime _selectedDate = DateTime.now().add(const Duration(days: 1));
   TaskPriority _selectedPriority = TaskPriority.medium;
+  bool _isSaving = false;
 
   @override
   void dispose() {
@@ -769,27 +944,45 @@ class _AddTaskPageState extends State<_AddTaskPage> {
     }
   }
 
-  void _submitTask() {
-    if (!(_formKey.currentState?.validate() ?? false)) {
+  Future<void> _submitTask() async {
+    if (!(_formKey.currentState?.validate() ?? false) || _isSaving) {
       return;
     }
 
-    widget.onTaskAdded(
-      StudyTask(
-        id: DateTime.now().microsecondsSinceEpoch.toString(),
-        title: _titleController.text.trim(),
-        category: _categoryController.text.trim(),
-        dueDate: _selectedDate,
-        priority: _selectedPriority,
-      ),
-    );
-
-    _titleController.clear();
-    _categoryController.clear();
     setState(() {
-      _selectedDate = DateTime.now().add(const Duration(days: 1));
-      _selectedPriority = TaskPriority.medium;
+      _isSaving = true;
     });
+
+    try {
+      await widget.onTaskAdded(
+        StudyTask(
+          id: '',
+          title: _titleController.text.trim(),
+          category: _categoryController.text.trim(),
+          dueDate: _selectedDate,
+          priority: _selectedPriority,
+        ),
+      );
+
+      if (!mounted) return;
+      _titleController.clear();
+      _categoryController.clear();
+      setState(() {
+        _selectedDate = DateTime.now().add(const Duration(days: 1));
+        _selectedPriority = TaskPriority.medium;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(error.toString().replaceFirst('Exception: ', ''))),
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isSaving = false;
+        });
+      }
+    }
   }
 
   InputDecoration _inputDecoration({
@@ -916,11 +1109,20 @@ class _AddTaskPageState extends State<_AddTaskPage> {
                 width: double.infinity,
                 height: 52,
                 child: ElevatedButton.icon(
-                  onPressed: _submitTask,
-                  icon: const Icon(Icons.add_task_rounded),
-                  label: const Text(
-                    'Create Task',
-                    style: TextStyle(fontWeight: FontWeight.bold),
+                  onPressed: _isSaving ? null : _submitTask,
+                  icon: _isSaving
+                      ? const SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: Colors.white,
+                    ),
+                  )
+                      : const Icon(Icons.add_task_rounded),
+                  label: Text(
+                    _isSaving ? 'Saving...' : 'Create Task',
+                    style: const TextStyle(fontWeight: FontWeight.bold),
                   ),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: brandBlue,

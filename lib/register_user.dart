@@ -47,6 +47,28 @@ class RegisterScreen extends StatelessWidget {
   }
 }
 
+InputDecoration textFieldDecoration(String label) {
+  return InputDecoration(
+    filled: true,
+    fillColor: Colors.white,
+    labelText: label,
+    border: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(10),
+    ),
+    enabledBorder: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(20),
+      borderSide: const BorderSide(color: Colors.black26),
+    ),
+    focusedBorder: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(20),
+      borderSide: const BorderSide(
+        color: Colors.black,
+        width: 2,
+      ),
+    ),
+  );
+}
+
 class MyRegisterScreen extends StatefulWidget {
   const MyRegisterScreen({super.key});
 
@@ -146,26 +168,11 @@ class _MyRegisterScreen extends State<MyRegisterScreen> {
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                //username text field
+                //email text field
                 TextField(
                   controller: emailController,
                   obscureText: false,
-                  decoration: InputDecoration(
-                    filled: true,
-                    fillColor: Colors.white,
-                    labelText: 'Email',
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(20),
-                      borderSide: BorderSide(color: Colors.black26),
-                    ),
-                    focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(20),
-                      borderSide: BorderSide(color: Colors.black, width: 2),
-                    ),
-                  ),
+                  decoration: textFieldDecoration("Email")
                 ),
 
                 const SizedBox(height: 30),
@@ -174,45 +181,16 @@ class _MyRegisterScreen extends State<MyRegisterScreen> {
                 TextField(
                   controller: passwordController,
                   obscureText: true,
-                  decoration: InputDecoration(
-                    filled: true,
-                    fillColor: Colors.white,
-                    labelText: 'Password',
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(20),
-                      borderSide: BorderSide(color: Colors.black26),
-                    ),
-                    focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(20),
-                      borderSide: BorderSide(color: Colors.black, width: 2),
-                    ),
-                  ),
+                  decoration: textFieldDecoration("Password")
                 ),
 
                 const SizedBox(height: 8),
 
+                //confirm password text field
                 TextField(
                   controller: confirmPasswordController,
                   obscureText: true,
-                  decoration: InputDecoration(
-                    filled: true,
-                    fillColor: Colors.white,
-                    labelText: 'Confirm Password',
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(20),
-                      borderSide: BorderSide(color: Colors.black26),
-                    ),
-                    focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(20),
-                      borderSide: BorderSide(color: Colors.black, width: 2),
-                    ),
-                  ),
+                  decoration: textFieldDecoration("Confirm Password"),
                 ),
               ],
             ),
