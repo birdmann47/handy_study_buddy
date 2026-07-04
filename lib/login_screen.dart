@@ -1,16 +1,25 @@
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'register_user.dart';
+import 'dashboard_home.dart';
+import 'firebase_options.dart';
 
-void main(){
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+
   runApp(const LoginScreen());
 }
 
-class LoginScreen extends StatelessWidget{
+class LoginScreen extends StatelessWidget {
   const LoginScreen({super.key});
+
   static const Color backgroundColor = Color(0xFFF8F8F8);
 
   @override
-  Widget build(BuildContext context){
+  Widget build(BuildContext context) {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
@@ -24,52 +33,47 @@ class LoginScreen extends StatelessWidget{
 
       home: Scaffold(
         backgroundColor: backgroundColor,
-        body:
-         Stack(
-           children: [
+        body: Stack(
+          children: [
             Positioned(
               top: 200,
               left: 0,
               right: 0,
               child: Text(
                 'Welcome',
-                 textAlign: TextAlign.center,
+                textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 32,
                   fontWeight: FontWeight.w300,
                   color: Colors.black,
                   fontFamily: 'Roboto',
-                )
-              )
+                ),
+              ),
             ),
 
             Center(
               child: Transform.translate(
                 offset: Offset(20, 110),
-                  child: Opacity(
-                    opacity: 0.5,
-                    child: Image(
-                      image: AssetImage(
-                        'lib/images_app/study_cat.jpg'
-                      ),
-                      width: 270,
-                      height: 270,
-                    )
+                child: Opacity(
+                  opacity: 0.5,
+                  child: Image(
+                    image: AssetImage('lib/images_app/study_cat.jpg'),
+                    width: 270,
+                    height: 270,
                   ),
-              )
+                ),
+              ),
             ),
 
             Center(
               child: Transform.translate(
                 offset: Offset(0, -385),
                 child: Image(
-                  image: AssetImage(
-                    'lib/images_app/study_simple.png'
-                  ),
+                  image: AssetImage('lib/images_app/study_simple.png'),
                   width: 200,
                   height: 200,
-                )
-              )
+                ),
+              ),
             ),
 
             MyLoginScreen(),
@@ -82,69 +86,124 @@ class LoginScreen extends StatelessWidget{
                 style: TextStyle(
                   fontSize: 12,
                   color: Colors.blueGrey[600],
-                  fontFamily: 'Oswald'
-                )
-              )
-            )
-
-          ]
-         )
-      )
+                  fontFamily: 'Oswald',
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
 
-class MyLoginScreen extends StatefulWidget{
-
+class MyLoginScreen extends StatefulWidget {
   const MyLoginScreen({super.key});
 
   @override
   State<MyLoginScreen> createState() => _MyLoginScreen();
 }
 
-class _MyLoginScreen extends State<MyLoginScreen>{
-
-  final TextEditingController usernameController = TextEditingController();
+class _MyLoginScreen extends State<MyLoginScreen> {
+  final TextEditingController emailController = TextEditingController();
   final TextEditingController passwordController = TextEditingController();
 
-  //stores text into controllers
-  void loginUser(){
-    final username = usernameController.text;
-    final password = passwordController.text;
+  bool isLoading = false;
+
+  Future<void> loginUser() async {
+    final email = emailController.text.trim();
+    final password = passwordController.text.trim();
+
+    if (email.isEmpty || password.isEmpty) {
+      showMessage('Please fill in all fields');
+      return;
+    }
+
+    setState(() {
+      isLoading = true;
+    });
+
+    try {
+      await FirebaseAuth.instance.signInWithEmailAndPassword(
+        email: email,
+        password: password,
+      );
+
+      if (!mounted) return;
+
+      showMessage('Login successful!');
+
+      // Put your next screen here when you have one.
+      // Example:
+      // Navigator.pushReplacement(
+      //   context,
+      //   MaterialPageRoute(builder: (context) => const HomeScreen()),
+      // );
+    Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(builder: (context) => const DashboardHome()),
+    );
+
+
+    } on FirebaseAuthException catch (e) {
+      if (!mounted) return;
+      showMessage(getAuthErrorMessage(e));
+    } catch (_) {
+      if (!mounted) return;
+      showMessage('Something went wrong. Please try again.');
+    } finally {
+      if (mounted) {
+        setState(() {
+          isLoading = false;
+        });
+      }
+    }
   }
 
-  //add firebase functionality here
+  String getAuthErrorMessage(FirebaseAuthException e) {
+    switch (e.code) {
+      case 'invalid-email':
+        return 'That email address is not valid.';
+      case 'user-disabled':
+        return 'This account has been disabled.';
+      case 'user-not-found':
+        return 'No account found with that email.';
+      case 'wrong-password':
+      case 'invalid-credential':
+        return 'Incorrect email or password.';
+      default:
+        return e.message ?? 'Login failed. Please try again.';
+    }
+  }
 
-  //redirects to register user screen, return back to login after if registration is successful with snack bar
-  void registerUser() async {
+  void showMessage(String message) {
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Future<void> registerUser() async {
     final registrationSuccessful = await Navigator.push(
       context,
-      MaterialPageRoute(
-        builder: (context) => const RegisterScreen(),
-      ),
+      MaterialPageRoute(builder: (context) => const RegisterScreen()),
     );
 
     if (!mounted) return;
 
     if (registrationSuccessful == true) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Registration successful!'),
-        ),
-      );
+      showMessage('Registration successful!');
     }
   }
 
-  //override dispose button to clean text controllers/buffer
   @override
   void dispose() {
-    usernameController.dispose();
+    emailController.dispose();
     passwordController.dispose();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context){
+  Widget build(BuildContext context) {
     return Stack(
       children: [
         Transform.translate(
@@ -154,17 +213,16 @@ class _MyLoginScreen extends State<MyLoginScreen>{
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-
                 //username text field
                 TextField(
-                  controller: usernameController,
+                  controller: emailController,
                   obscureText: false,
                   decoration: InputDecoration(
                     filled: true,
                     fillColor: Colors.white,
-                    labelText: 'Username',
+                    labelText: 'Email',
                     border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(10)
+                      borderRadius: BorderRadius.circular(10),
                     ),
                     enabledBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(20),
@@ -188,7 +246,7 @@ class _MyLoginScreen extends State<MyLoginScreen>{
                     fillColor: Colors.white,
                     labelText: 'Password',
                     border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(10)
+                      borderRadius: BorderRadius.circular(10),
                     ),
                     enabledBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(20),
@@ -199,7 +257,7 @@ class _MyLoginScreen extends State<MyLoginScreen>{
                       borderSide: BorderSide(color: Colors.black, width: 2),
                     ),
                   ),
-                )
+                ),
               ],
             ),
           ),
@@ -223,10 +281,7 @@ class _MyLoginScreen extends State<MyLoginScreen>{
               ),
               child: const Text(
                 'Login',
-                style: TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
-                ),
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
               ),
             ),
           ),
@@ -250,8 +305,8 @@ class _MyLoginScreen extends State<MyLoginScreen>{
               ),
             ),
           ),
-        )
-      ]
+        ),
+      ],
     );
   }
 }
